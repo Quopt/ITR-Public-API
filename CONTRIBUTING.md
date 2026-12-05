@@ -11,7 +11,11 @@ To make this possible, we ask every contributor to sign our [Contributor License
 - You grant Quopt a licence to use and relicense it.
 - Quopt commits to keeping every accepted contribution available under an open-source licence.
 
-When you open your first pull request, the CLA Assistant bot will ask you to sign the agreement with one click. Contributing on behalf of a company? Please contact us for the Entity CLA: sales@quopt.com.
+Signing is a required step: a pull request can only be merged after the CLA check has passed. When you open your first pull request, the CLA Assistant bot asks you to sign. To sign, post this exact comment on the pull request:
+
+    I have read the CLA Document and I hereby sign the CLA
+
+You sign once per repository. Your signature (GitHub user name and user ID, the date, and the pull request) is stored publicly in this repository, in `signatures/cla.json` on the `cla-signatures` branch. Contributing on behalf of a company? Please contact us for the Entity CLA: sales@quopt.com.
 
 ## How to contribute
 
