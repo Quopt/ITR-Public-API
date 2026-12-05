@@ -1,6 +1,6 @@
 # Quopt IT Services B.V. Individual Contributor License Agreement
 
-Version 1.0, 5 December 2026
+Version 1.1, 5 December 2026
 
 Thank you for your interest in contributing to the ITR platform and its related projects, owned and managed by **Quopt IT Services B.V.**, a private limited company under Dutch law, registered with the Dutch Chamber of Commerce (KvK) under number 58401032 ("**Quopt**", "**we**" or "**us**").
 
@@ -75,23 +75,31 @@ Unless required by applicable law or agreed in writing, You provide Your Contrib
 
 To the maximum extent permitted by law, neither party is liable to the other under this Agreement for any indirect, incidental, special or consequential damages, or for lost profits or data. This does not apply to damages caused by intent or wilful recklessness (opzet of bewuste roekeloosheid).
 
-## 8. General
+## 8. Signature records and personal data
 
-8.1 **Term.** This Agreement applies from the moment You first submit a Contribution or sign it, whichever comes first. The licences You grant are irrevocable and survive any termination.
+8.1 When You sign this Agreement electronically, for example by posting the sign phrase as a comment on a pull request, a signature record is created. It contains Your GitHub username and user ID, the date and time of signing, and a reference to the pull request or comment in which You signed.
 
-8.2 **Assignment.** Quopt may transfer this Agreement and the rights granted under it to a successor or acquirer of the Project, provided that the successor accepts the commitment in section 5.
+8.2 You agree that Quopt stores this signature record in the repository concerned, where it is publicly visible. At the time of this version it is kept in the file `signatures/cla.json` on a separate branch of that repository. Quopt keeps the record for as long as the repository exists, and afterwards for as long as it is needed to prove the rights granted under this Agreement.
 
-8.3 **Entire agreement.** This Agreement is the entire agreement between You and Quopt about Your Contributions. It supersedes any earlier agreements on this subject, except a written Entity Contributor License Agreement that covers You.
+8.3 Quopt uses the signature record only to administer and prove Your acceptance of this Agreement. Because the record proves the licences You granted, it cannot be removed while those licences are relied upon. This does not affect Your rights under the General Data Protection Regulation (GDPR). Questions and requests about Your data: sales@quopt.com.
 
-8.4 **Severability.** If any provision is found invalid or unenforceable, the remaining provisions remain in force. The invalid provision will be replaced by a valid one that comes as close as possible to its purpose.
+## 9. General
 
-8.5 **Governing law and jurisdiction.** This Agreement is governed by the laws of the Netherlands. Any dispute arising from or related to this Agreement will be submitted exclusively to the competent court in The Hague, the Netherlands.
+9.1 **Term.** This Agreement applies from the moment You first submit a Contribution or sign it, whichever comes first. The licences You grant are irrevocable and survive any termination.
 
-8.6 **Language.** This Agreement is drawn up in English. Translations are for convenience only. In case of conflict, the English text prevails.
+9.2 **Assignment.** Quopt may transfer this Agreement and the rights granted under it to a successor or acquirer of the Project, provided that the successor accepts the commitment in section 5.
+
+9.3 **Entire agreement.** This Agreement is the entire agreement between You and Quopt about Your Contributions. It supersedes any earlier agreements on this subject, except a written Entity Contributor License Agreement that covers You.
+
+9.4 **Severability.** If any provision is found invalid or unenforceable, the remaining provisions remain in force. The invalid provision will be replaced by a valid one that comes as close as possible to its purpose.
+
+9.5 **Governing law and jurisdiction.** This Agreement is governed by the laws of the Netherlands. Any dispute arising from or related to this Agreement will be submitted exclusively to the competent court in The Hague, the Netherlands.
+
+9.6 **Language.** This Agreement is drawn up in English. Translations are for convenience only. In case of conflict, the English text prevails.
 
 ## Signature
 
-By signing below, or by accepting this Agreement through an electronic signing service such as CLA Assistant, You accept the terms of this Agreement.
+By signing below, or by accepting this Agreement electronically (for example by posting the sign phrase "I have read the CLA Document and I hereby sign the CLA" as a comment on a pull request), You accept the terms of this Agreement, including section 8.
 
 | | |
 |---|---|
