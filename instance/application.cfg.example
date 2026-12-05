@@ -1,0 +1,28 @@
+# Copyright (C) 2018-2026 Quopt IT Services B.V.
+# SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Quopt-Commercial
+#
+# Example configuration for the ITR public REST API (ITR-Public-API).
+# Copy this file to instance/application.cfg and replace the example values.
+# instance/application.cfg holds real credentials and is excluded by .gitignore: never commit it.
+# The file is read with Flask's config.from_pyfile, so it uses Python syntax.
+
+# Database connection: '<user>:<password>@<host>:<port>/' (the password below is fictitious)
+DBCONNECTSTRING = 'postgres:change-me-example-password@localhost:5432/'
+DBENGINE = 'postgresql+psycopg2://'
+DBPREFIX = 'ITR'
+DBFOLDER = ''
+SQLPATH = ''
+ENABLE_CORS = 'Y'
+USETABLESPACE = 'N'
+USETABLESPACEPOSTFIX = ''
+CONNECTIONPOOLSIZE=5
+CONNECTIONLOGGING='N'
+
+# Local folders of the other ITR components (development setup on Windows)
+APIFOLDER='C:\\path\\to\\ITR-API'
+WEBFOLDER='C:\\path\\to\\ITR-webclient'
+EXTERNALAPIFOLDER='C:\\path\\to\\ITR-Public-API'
+NODEPATH='C:\\Program Files\\nodejs'
+
+# Optional: Azure Translator key for automatic translations
+#TRANSLATE_AZURE_KEY = ''
