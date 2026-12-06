@@ -17,6 +17,12 @@ Signing is a required step: a pull request can only be merged after the CLA chec
 
 You sign once per repository. Your signature (GitHub user name and user ID, the date, and the pull request) is stored publicly in this repository, in `signatures/cla.json` on the `cla-signatures` branch. Contributing on behalf of your employer or a client? Then you also accept the CLA on behalf of that organisation, and you confirm that you are authorised to do so (section 1.6 of the CLA). Please state the name of the organisation in your pull request. Organisations that prefer a separate agreement can contact us for the Entity CLA: sales@quopt.com.
 
+You must be at least 18 years old to accept the CLA, or have the consent of your parent or legal guardian.
+
+## If a contribution turns out not to be covered by a valid licence
+
+If Quopt learns that it has no valid licence for a contribution, for example because the contributor was not authorised or the CLA was not validly accepted, Quopt will remove that contribution from future versions of the project within a reasonable time. This does not prevent Quopt from implementing the same functionality independently. Ideas, methods and functionality are not protected by copyright. Versions that were already published are not changed. See also section 9.7 of the [CLA](CLA.md).
+
 ## How to contribute
 
 1. Open an issue first for larger changes, so we can discuss the approach.

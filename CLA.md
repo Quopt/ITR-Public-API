@@ -1,6 +1,6 @@
 # Quopt IT Services B.V. Individual Contributor License Agreement
 
-Version 1.3, 6 December 2026
+Version 1.4, 6 December 2026
 
 Thank you for your interest in contributing to the ITR platform and its related projects, owned and managed by **Quopt IT Services B.V.**, a private limited company under Dutch law, registered with the Dutch Chamber of Commerce (KvK) under number 58401032 ("**Quopt**", "**we**" or "**us**").
 
@@ -59,7 +59,9 @@ c. if Your employer, or a client for whom You work, has rights to intellectual p
 
 d. to Your knowledge, Your Contributions do not infringe any third party's copyright, patent, trade secret or other rights;
 
-e. Your Contributions do not contain personal data of third parties, passwords, keys or other confidential information, unless You are authorised to share it and Quopt has agreed to receive it.
+e. Your Contributions do not contain personal data of third parties, passwords, keys or other confidential information, unless You are authorised to share it and Quopt has agreed to receive it;
+
+f. You are at least 18 years old, or You have the consent of Your parent or legal guardian to Accept this Agreement.
 
 4.2 If You wish to submit work that is not Your original creation, You must submit it separately from any Contribution. You must identify its source and licence, and any restrictions You know of, for example by stating "Submitted on behalf of a third party: [named here]".
 
@@ -100,6 +102,8 @@ To the maximum extent permitted by law, neither party is liable to the other und
 9.5 **Governing law and jurisdiction.** This Agreement is governed by the laws of the Netherlands. Any dispute arising from or related to this Agreement will be submitted exclusively to the competent court in The Hague, the Netherlands.
 
 9.6 **Language.** This Agreement is drawn up in English. Translations are for convenience only. In case of conflict, the English text prevails.
+
+9.7 **Contributions without a valid licence.** If this Agreement, or a licence granted under it, does not apply or no longer applies to a Contribution, for example because it is annulled, dissolved or was not validly Accepted, Quopt will remove that Contribution from future versions of the Project within a reasonable time after Quopt becomes aware of this. This does not affect versions distributed and licences granted before that time, to the extent permitted by law. It does not prevent Quopt from implementing the same functionality independently: ideas, methods and functionality are not protected by copyright. To the extent permitted by law, this removal is Quopt's only obligation in that case. This section survives the annulment, dissolution or invalidity of the rest of this Agreement.
 
 ## Signature
 
