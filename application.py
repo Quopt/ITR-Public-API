@@ -91,11 +91,12 @@ def get_browser_id():
 app = Flask(__name__, instance_relative_config=True)
 app.wsgi_app = PrefixMiddleware(app.wsgi_app, prefix='/externalapi')
 app.json_encoder = ITSJsonify.CustomJSONEncoder
-# Compression of API responses in Python; API_COMPRESSION = 'N' (environment or application.cfg) switches it off
-# when a web server in front compresses instead (Docker: nginx). Not set: compressed here, as before.
+# Compression of API responses in Python only when COMPRESS_API_RESPONSES = 'Y' (environment or application.cfg).
+# Normally the web server in front compresses (Docker: nginx). Set it to Y where it does not, for example IIS
+# without dynamic compression.
 def api_compression_enabled():
-    value = os.environ.get('API_COMPRESSION') or app.config.get('API_COMPRESSION', '')
-    return str(value).strip().upper() != 'N'
+    value = os.environ.get('COMPRESS_API_RESPONSES') or app.config.get('COMPRESS_API_RESPONSES', '')
+    return str(value).strip().upper() == 'Y'
 if api_compression_enabled():
     Compress(app)
 CORS(app)
@@ -545,8 +546,7 @@ def start_waitress():
     # init compression for static files (see api_compression_enabled)
     if api_compression_enabled():
         compress.init_app(app)
-    else:
-        app_log.info('API_COMPRESSION is N: responses are not compressed by the API')
+        app_log.info('COMPRESS_API_RESPONSES is Y: responses are compressed by the API')
 
     # init rate limiter per browser id for 10 calls/sec
     default_limit = ITSRestAPISettings.get_setting_for_customer( "", "MAX_CALL_LIMIT", true, "") + " per second"
