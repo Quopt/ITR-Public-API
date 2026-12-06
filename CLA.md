@@ -1,6 +1,6 @@
 # Quopt IT Services B.V. Individual Contributor License Agreement
 
-Version 1.2, 6 December 2026
+Version 1.3, 6 December 2026
 
 Thank you for your interest in contributing to the ITR platform and its related projects, owned and managed by **Quopt IT Services B.V.**, a private limited company under Dutch law, registered with the Dutch Chamber of Commerce (KvK) under number 58401032 ("**Quopt**", "**we**" or "**us**").
 
@@ -26,6 +26,8 @@ By Accepting this Agreement (see section 1.5), you accept its terms for all Cont
 1.4 "**Recipients**" means anyone who receives a Project or Contribution from Quopt, directly or indirectly.
 
 1.5 "**Accept**" means signing this Agreement in writing, or accepting it electronically by posting the sign phrase "I have read the CLA Document and I hereby sign the CLA" as a comment on a pull request from Your own account, or by any other method that Quopt offers for this purpose. "Accepting" and "Accepted" have the corresponding meaning.
+
+1.6 **Contributions on behalf of an entity.** If You submit a Contribution on behalf of, or in the course of work for, Your employer, a client or another legal entity (an "**Entity**"), You Accept this Agreement both for Yourself and on behalf of that Entity, and You represent that You are authorised to bind that Entity. The Entity then grants the licences in sections 2 and 3 for that Contribution, and the other sections of this Agreement apply to it as well. You state the name of the Entity when You submit the Contribution, for example in the pull request. If the Entity has signed an Entity Contributor License Agreement with Quopt, that agreement applies instead.
 
 ## 2. Copyright licence
 
@@ -53,7 +55,7 @@ a. each Contribution is Your original creation, or You otherwise have the right 
 
 b. You are legally entitled to grant the licences in this Agreement;
 
-c. if Your employer, or a client for whom You work, has rights to intellectual property that You create, You have received permission to make Contributions on its behalf, or Your employer or client has waived such rights for Your Contributions, or has signed the Entity Contributor License Agreement with Quopt;
+c. if Your employer, or a client for whom You work, has rights to intellectual property that You create, You have received permission to make Contributions on its behalf, or Your employer or client has waived such rights for Your Contributions, or has signed the Entity Contributor License Agreement with Quopt, or You Accept this Agreement on behalf of Your employer or client as set out in section 1.6;
 
 d. to Your knowledge, Your Contributions do not infringe any third party's copyright, patent, trade secret or other rights;
 

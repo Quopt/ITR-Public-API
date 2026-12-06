@@ -15,7 +15,7 @@ Signing is a required step: a pull request can only be merged after the CLA chec
 
     I have read the CLA Document and I hereby sign the CLA
 
-You sign once per repository. Your signature (GitHub user name and user ID, the date, and the pull request) is stored publicly in this repository, in `signatures/cla.json` on the `cla-signatures` branch. Contributing on behalf of a company? Please contact us for the Entity CLA: sales@quopt.com.
+You sign once per repository. Your signature (GitHub user name and user ID, the date, and the pull request) is stored publicly in this repository, in `signatures/cla.json` on the `cla-signatures` branch. Contributing on behalf of your employer or a client? Then you also accept the CLA on behalf of that organisation, and you confirm that you are authorised to do so (section 1.6 of the CLA). Please state the name of the organisation in your pull request. Organisations that prefer a separate agreement can contact us for the Entity CLA: sales@quopt.com.
 
 ## How to contribute
 
