@@ -1,16 +1,16 @@
 # Quopt IT Services B.V. Individual Contributor License Agreement
 
-Version 1.1, 5 December 2026
+Version 1.2, 6 December 2026
 
 Thank you for your interest in contributing to the ITR platform and its related projects, owned and managed by **Quopt IT Services B.V.**, a private limited company under Dutch law, registered with the Dutch Chamber of Commerce (KvK) under number 58401032 ("**Quopt**", "**we**" or "**us**").
 
 This Contributor License Agreement ("**Agreement**") documents the rights granted by contributors to Quopt. It allows Quopt to distribute the projects under the GNU Affero General Public License and, at the same time, under other licence terms, including commercial terms. This Agreement is a licence. You keep the copyright in your Contributions.
 
-By signing this Agreement, electronically or otherwise, you accept its terms for all Contributions you have submitted in the past and will submit in the future.
+By Accepting this Agreement (see section 1.5), you accept its terms for all Contributions you have submitted in the past and will submit in the future.
 
 ## 1. Definitions
 
-1.1 "**You**" or "**Your**" means the individual who signs this Agreement and submits a Contribution.
+1.1 "**You**" or "**Your**" means the individual who Accepts this Agreement and submits a Contribution.
 
 1.2 "**Project**" means any software, content or documentation owned or managed by Quopt and made available in a repository under the Quopt organisation on GitHub or elsewhere, including the ITR platform, its public and private APIs, its web client, and its assessment content.
 
@@ -24,6 +24,8 @@ By signing this Agreement, electronically or otherwise, you accept its terms for
 "Submit" means any form of communication sent to Quopt or its representatives, including pull requests, patches, issues, comments, e-mail and messages on discussion platforms, that is intended for inclusion in a Project. It does not include communication that You clearly mark as "Not a Contribution".
 
 1.4 "**Recipients**" means anyone who receives a Project or Contribution from Quopt, directly or indirectly.
+
+1.5 "**Accept**" means signing this Agreement in writing, or accepting it electronically by posting the sign phrase "I have read the CLA Document and I hereby sign the CLA" as a comment on a pull request from Your own account, or by any other method that Quopt offers for this purpose. "Accepting" and "Accepted" have the corresponding meaning.
 
 ## 2. Copyright licence
 
@@ -77,7 +79,7 @@ To the maximum extent permitted by law, neither party is liable to the other und
 
 ## 8. Signature records and personal data
 
-8.1 When You sign this Agreement electronically, for example by posting the sign phrase as a comment on a pull request, a signature record is created. It contains Your GitHub username and user ID, the date and time of signing, and a reference to the pull request or comment in which You signed.
+8.1 When You Accept this Agreement electronically, for example by posting the sign phrase as a comment on a pull request, a signature record is created. It contains Your GitHub username and user ID, the date and time of signing, and a reference to the pull request or comment in which You signed.
 
 8.2 You agree that Quopt stores this signature record in the repository concerned, where it is publicly visible. At the time of this version it is kept in the file `signatures/cla.json` on a separate branch of that repository. Quopt keeps the record for as long as the repository exists, and afterwards for as long as it is needed to prove the rights granted under this Agreement.
 
@@ -85,7 +87,7 @@ To the maximum extent permitted by law, neither party is liable to the other und
 
 ## 9. General
 
-9.1 **Term.** This Agreement applies from the moment You first submit a Contribution or sign it, whichever comes first. The licences You grant are irrevocable and survive any termination.
+9.1 **Term.** This Agreement takes effect when You Accept it. From that moment, it applies to all Contributions You submitted before and all Contributions You submit afterwards. The licences You grant are irrevocable and survive any termination.
 
 9.2 **Assignment.** Quopt may transfer this Agreement and the rights granted under it to a successor or acquirer of the Project, provided that the successor accepts the commitment in section 5.
 
@@ -99,7 +101,7 @@ To the maximum extent permitted by law, neither party is liable to the other und
 
 ## Signature
 
-By signing below, or by accepting this Agreement electronically (for example by posting the sign phrase "I have read the CLA Document and I hereby sign the CLA" as a comment on a pull request), You accept the terms of this Agreement, including section 8.
+By signing below, or by accepting this Agreement electronically as described in section 1.5, You Accept this Agreement, including section 8.
 
 | | |
 |---|---|
