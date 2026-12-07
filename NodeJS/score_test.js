@@ -52,10 +52,10 @@ for (let i=0; i < commandline_args.length; i++) {
             case 'datadir' : datadir=current_arg[1]; break;
         }
 
-        if (current_arg[1].trim() != "") par_found_count++;
+        if ((current_arg[1].trim() != "") && (["candidate","basedir","datadir"].indexOf(current_arg[0]) >= 0)) par_found_count++;
     } catch (err) {}
 }
-if (par_found_count != 6) {
+if (par_found_count != 3) {
     console.log(`Incorrect parameters found. This nodejs program takes the following parameters 
   candidate=reference id of the candidate
   norm1=uuid of the first norm to apply
@@ -130,30 +130,6 @@ vm.runInContext('temp_session = ITSInstance.candidateSessions.newCandidateSessio
 vm.runInContext('temp_session_test = temp_session.newCandidateSessionTest(temp_test);', context);
 vm.runInContext('temp_candidate = ITSInstance.candidates.newCandidate();', context);
 
-// score test ITSTest.prototype.scoreTest = function (session, sessionTest, candidate, results, scores, ITSInstance)
-vm.runInContext('temp_test.scoreTest(temp_session,temp_session_test,temp_candidate,test_data, temp_scores , ITSInstance)', context);
-
-vm.runInContext('norm1index = temp_test.findNormById(norm1);', context);
-vm.runInContext('norm2index = temp_test.findNormById(norm2);', context);
-vm.runInContext('norm3index = temp_test.findNormById(norm3);', context);
-
-if (norm1 != "") {
-    vm.runInContext('temp_test.norms[norm1index].normTest(temp_session,temp_session_test,temp_candidate,test_data, temp_scores , ITSInstance,1)', context);
-}
-if (norm2 != "") {
-    vm.runInContext('temp_test.norms[norm2index].normTest(temp_session,temp_session_test,temp_candidate,test_data, temp_scores , ITSInstance,2)', context);
-}
-if (norm3 != "") {
-    vm.runInContext('temp_test.norms[norm3index].normTest(temp_session,temp_session_test,temp_candidate,test_data, temp_scores , ITSInstance,3)', context);
-}
-
-//console.log(context.temp_scores);//, context.temp_test.scales[1]);
-//console.log(context.norm2, context.norm2index)
-vm.runInContext('X = temp_test.norms[norm2index].findNormColumnsWithScaleID(temp_test.scales[1].id);',context);
-//console.log(context.X, context.X.normColumnValues.length, context.temp_scores["__"+context.temp_test.scales[1].id]);
-
-fs.writeFileSync(path.join(datadir, candidate + '.out'), JSON.stringify(context.temp_scores), 'utf8')
-
 // now rewrite the in file with the id's of the questions so the session can be properly loaded in the ITS later
 var i, keys = Object.getOwnPropertyNames(context.test_data);
 for (i = 0; i < keys.length; i += 1) {
@@ -173,5 +149,29 @@ for (i = 0; i < keys.length; i += 1) {
         // temp_screen.findComponentByComponentName
     }
 }
+
+// score test ITSTest.prototype.scoreTest = function (session, sessionTest, candidate, results, scores, ITSInstance)
+vm.runInContext('temp_test.scoreTest(temp_session,temp_session_test,temp_candidate,test_data, temp_scores , ITSInstance)', context);
+
+vm.runInContext('norm1index = temp_test.findNormById(norm1);', context);
+vm.runInContext('norm2index = temp_test.findNormById(norm2);', context);
+vm.runInContext('norm3index = temp_test.findNormById(norm3);', context);
+
+if (norm1 != "") {
+    vm.runInContext('temp_test.norms[norm1index].normTest(temp_session,temp_session_test,temp_candidate,test_data, temp_scores , ITSInstance,1)', context);
+}
+if (norm2 != "") {
+    vm.runInContext('temp_test.norms[norm2index].normTest(temp_session,temp_session_test,temp_candidate,test_data, temp_scores , ITSInstance,2)', context);
+}
+if (norm3 != "") {
+    vm.runInContext('temp_test.norms[norm3index].normTest(temp_session,temp_session_test,temp_candidate,test_data, temp_scores , ITSInstance,3)', context);
+}
+
+//console.log(context.temp_scores);//, context.temp_test.scales[1]);
+//console.log(context.norm2, context.norm2index)
+// removed debug line
+//console.log(context.X, context.X.normColumnValues.length, context.temp_scores["__"+context.temp_test.scales[1].id]);
+
+fs.writeFileSync(path.join(datadir, candidate + '.out'), JSON.stringify(context.temp_scores), 'utf8')
 
 fs.writeFileSync(path.join(datadir, candidate + '.in'), JSON.stringify(context.test_data), 'utf8')

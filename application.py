@@ -388,9 +388,9 @@ def score_test(identity):
     if ITSExternalToken.check_external_token(company_id, user_id, external_api_token):
         try:
             reference_id = str(uuid.UUID(request.headers['ReferenceID']))
-            norm1 = request.headers['Norm1']
-            norm2 = request.headers['Norm2']
-            norm3 = request.headers['Norm3']
+            norm1 = request.headers.get('Norm1', "")
+            norm2 = request.headers.get('Norm2', "")
+            norm3 = request.headers.get('Norm3', "")
             langcode = "en"
             try:
                 langcode = request.headers['Language']
