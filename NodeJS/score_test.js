@@ -130,6 +130,18 @@ vm.runInContext('temp_session = ITSInstance.candidateSessions.newCandidateSessio
 vm.runInContext('temp_session_test = temp_session.newCandidateSessionTest(temp_test);', context);
 vm.runInContext('temp_candidate = ITSInstance.candidates.newCandidate();', context);
 
+// CHG-001 (RetrieveSession): optional <candidate>.sessiontest file with the stored PluginData and Scores of a
+// session test. Then the session test is set up as the office does (ITSCandidateSessionTest.calculateScores):
+// its own Scores and Results are the objects that are scored, and its PluginData is the stored one.
+// Without the file (ScoreTest) nothing changes.
+var session_test_file = path.join(datadir, candidate + '.sessiontest');
+if (fs.existsSync(session_test_file)) {
+    var stored_session_test = JSON.parse(fs.readFileSync(session_test_file, 'utf8'));
+    context.stored_plugin_data = stored_session_test.PluginData || {};
+    context.stored_scores = stored_session_test.Scores || {};
+    vm.runInContext('temp_scores = stored_scores; temp_session_test.PluginData = stored_plugin_data; temp_session_test.Scores = temp_scores; temp_session_test.Results = test_data;', context);
+}
+
 // now rewrite the in file with the id's of the questions so the session can be properly loaded in the ITS later
 var i, keys = Object.getOwnPropertyNames(context.test_data);
 for (i = 0; i < keys.length; i += 1) {
@@ -157,14 +169,25 @@ vm.runInContext('norm1index = temp_test.findNormById(norm1);', context);
 vm.runInContext('norm2index = temp_test.findNormById(norm2);', context);
 vm.runInContext('norm3index = temp_test.findNormById(norm3);', context);
 
-if (norm1 != "") {
-    vm.runInContext('temp_test.norms[norm1index].normTest(temp_session,temp_session_test,temp_candidate,test_data, temp_scores , ITSInstance,1)', context);
+// CHG-001: a norm that is not in the test (any more) is skipped with a warning instead of stopping the program.
+// The empty GUID means no norm, as in the office.
+function norm_given(norm_id) {
+    return norm_id != "" && norm_id != "00000000-0000-0000-0000-000000000000" && norm_id != "{00000000-0000-0000-0000-000000000000}";
 }
-if (norm2 != "") {
-    vm.runInContext('temp_test.norms[norm2index].normTest(temp_session,temp_session_test,temp_candidate,test_data, temp_scores , ITSInstance,2)', context);
+if (norm_given(norm1)) {
+    if (context.norm1index >= 0) {
+        vm.runInContext('temp_test.norms[norm1index].normTest(temp_session,temp_session_test,temp_candidate,test_data, temp_scores , ITSInstance,1)', context);
+    } else console.log('WARNING: Norm ' + norm1 + ' no longer exists');
 }
-if (norm3 != "") {
-    vm.runInContext('temp_test.norms[norm3index].normTest(temp_session,temp_session_test,temp_candidate,test_data, temp_scores , ITSInstance,3)', context);
+if (norm_given(norm2)) {
+    if (context.norm2index >= 0) {
+        vm.runInContext('temp_test.norms[norm2index].normTest(temp_session,temp_session_test,temp_candidate,test_data, temp_scores , ITSInstance,2)', context);
+    } else console.log('WARNING: Norm ' + norm2 + ' no longer exists');
+}
+if (norm_given(norm3)) {
+    if (context.norm3index >= 0) {
+        vm.runInContext('temp_test.norms[norm3index].normTest(temp_session,temp_session_test,temp_candidate,test_data, temp_scores , ITSInstance,3)', context);
+    } else console.log('WARNING: Norm ' + norm3 + ' no longer exists');
 }
 
 //console.log(context.temp_scores);//, context.temp_test.scales[1]);

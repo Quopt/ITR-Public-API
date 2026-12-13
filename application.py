@@ -65,6 +65,9 @@ from ITSPrefixMiddleware import *
 import ITSTranslate
 import ITSHelpers
 import ITSExternalToken
+import ITSEncrypt
+import urllib.parse
+import secrets, string
 from ITSSessionTriggers import sessionTestPostTrigger
 from ITSHelpers import getIP, getWWW, getWWWForToken
 
@@ -165,211 +168,438 @@ def route_test401():
 def hello_world():
     return "A friendly greeting from the external ITR Rest API!", 200
 
-# create a new test session with the test indicated and the norms requested
-@app.route('/GetURLForPublicTest')
-def get_url_for_public_test():
-    company_id = request.headers['CompanyID']
-    user_id = request.headers['UserID']
-    external_api_token = request.headers['ExternalAPIToken']
-    test_id = request.headers['TestID']
-    reference_id = request.headers['ReferenceID']
+# CHG-001 (decision 55): every call is authenticated with the headers CompanyID, ClientID and ClientSecret
+# of an API user (type 2). GetURLForPublicTest and GetURLForViewingResults no longer exist (decisions 29, D1).
+OLD_AUTHENTICATION_MESSAGE = "This authentication method is no longer supported. Use CompanyID, ClientID and ClientSecret."
 
-    #optional headers
-    try:
-        norm_id_1 = "{00000000-0000-0000-0000-000000000000}"
-        norm_id_1 = request.headers['NormID1']
-    except:
-        pass
-    try:
-        norm_id_2 = "{00000000-0000-0000-0000-000000000000}"
-        norm_id_2 = request.headers['NormID2']
-    except:
-        pass
-    try:
-        norm_id_3 = "{00000000-0000-0000-0000-000000000000}"
-        norm_id_3 = request.headers['NormID3']
-    except:
-        pass
-    try:
-        group_reference_id = "{00000000-0000-0000-0000-000000000000}"
-        group_reference_id = request.headers['GroupReferenceID']
-    except:
-        pass
-    try:
-        session_description = "Session " + datetime.now().strftime("%B %d, %Y, %H:%M:%S")
-        session_description = request.headers['Description']
-    except:
-        pass
-    try:
-        language = ""
-        language = request.headers['Language']
-    except:
-        pass
+def authenticate_external_client():
+    """Returns (api_user, None) for a valid client, or (None, (body, status)) to return to the caller."""
+    if 'ClientID' not in request.headers and ('UserID' in request.headers or 'ExternalAPIToken' in request.headers):
+        return None, (OLD_AUTHENTICATION_MESSAGE, 401)
+    api_user, status = ITSExternalToken.check_external_client(request.headers.get('CompanyID', ''),
+                                                             request.headers.get('ClientID', ''),
+                                                             request.headers.get('ClientSecret', ''))
+    if status == 200:
+        return api_user, None
+    if status == 403:
+        return None, ("This organisation or API user may not use the external API", 403)
+    return None, ("Unknown client or wrong secret", 401)
 
-    # check if the combination of company id, user id and external API token is correct. If not then return a forbidden
-    # the external API key is in the PluginData field
-    with ITSRestAPIDB.session_scope(company_id) as session:
-        external_manager = session.query(ITSRestAPIORMExtensions.SecurityUser).filter(
-            ITSRestAPIORMExtensions.SecurityUser.CompanyID == company_id).filter(
-            ITSRestAPIORMExtensions.SecurityUser.ID == user_id).first()
+EMPTY_GUID = '00000000-0000-0000-0000-000000000000'
 
-        external_api_token_from_user = ""
+def bad_request(error, errors):
+    return app.response_class(response=json.dumps({"Error": error, "Errors": errors}), status=400,
+                              mimetype='application/json')
+
+def norm_or_empty(value):
+    value = "" if value is None else str(value).strip()
+    return EMPTY_GUID if value == "" else str(uuid.UUID(value))
+
+def find_test_for_company(company_id, test_id):
+    """Looks a test up as ScoreTest does: the customer database first, then the master database.
+    Returns (test, from_master) or (None, False)."""
+    with ITSRestAPIDB.session_scope(company_id) as qry_session:
+        test = qry_session.query(ITSRestAPIORMExtensions.Test).filter(ITSRestAPIORMExtensions.Test.ID == test_id).first()
+        if test is not None:
+            qry_session.expunge(test)
+            return test, False
+    with ITSRestAPIDB.session_scope("") as qry_session:
+        test = qry_session.query(ITSRestAPIORMExtensions.Test).filter(ITSRestAPIORMExtensions.Test.ID == test_id).first()
+        if test is not None:
+            qry_session.expunge(test)
+            return test, True
+    return None, False
+
+def norm_ids_of_test(test):
+    try:
+        return [str(norm.get('id', '')).lower() for norm in json.loads(test.norms)]
+    except Exception:
+        return []
+
+def login_base_url():
+    # the web client is served from the root of the same server as /externalapi
+    scheme = request.headers.get('X-Forwarded-Proto', request.scheme)
+    host = request.headers.get('X-Forwarded-Host', request.host)
+    return scheme + "://" + host + "/"
+
+# CHG-001 (§4.4b, decisions 29-37): create a candidate with its own login and a session with tests and norms
+@app.route('/CreateSession', methods=['POST'])
+def create_session():
+    api_user, refusal = authenticate_external_client()
+    if refusal is not None:
+        return refusal
+    company_id = api_user['CompanyID']
+
+    try:
+        body = json.loads(request.get_data(as_text=True))
+        if not isinstance(body, dict):
+            raise ValueError()
+    except Exception:
+        return bad_request("The session was not created. The body is not valid JSON.", [{"Field": "Body", "Error": "Not valid JSON"}])
+
+    candidate_name = str(body.get('Candidate', '') or '').strip()[:200]
+    language = str(body.get('Language', '') or '').strip() or 'en'
+    tests = body.get('Tests', [])
+    if candidate_name == "":
+        return bad_request("The session was not created. Candidate is required.", [{"Field": "Candidate", "Error": "Candidate is required"}])
+    if not isinstance(tests, list) or len(tests) == 0:
+        return bad_request("The session was not created. Add at least one test.", [{"Field": "Tests", "Error": "At least one test is required"}])
+
+    with ITSRestAPIDB.session_scope("") as mastersession:
+        company = mastersession.query(ITSRestAPIORMExtensions.SecurityCompany).filter(
+            ITSRestAPIORMExtensions.SecurityCompany.ID == company_id).first()
+        no_public_tests = bool(company.NoPublicTests)
+        has_credit = company.CurrentCreditLevel > 0 or bool(company.AllowNegativeCredits)
+
+    # check every test and norm first; nothing is created when one is wrong (decisions 33 and 45)
+    errors = []
+    checked_tests = []
+    for position, entry in enumerate(tests, start=1):
+        entry = entry if isinstance(entry, dict) else {}
+        test_id_text = str(entry.get('TestID', '') or '')
         try:
-            if external_manager is not None and external_manager.IsOfficeUser :
-              external_api_token_from_user = json.loads(external_manager.PluginData)["ExternalAPIKey"]
-        except:
-            pass
+            test_id = str(uuid.UUID(test_id_text))
+        except Exception:
+            errors.append({"Test": position, "TestID": test_id_text, "Error": "Not a valid id"})
+            continue
+        test, from_master = find_test_for_company(company_id, test_id)
+        if test is None:
+            errors.append({"Test": position, "TestID": test_id, "Error": "Test not found"})
+            continue
+        if from_master and no_public_tests:
+            errors.append({"Test": position, "TestID": test_id, "Error": "Public tests may not be used by this organisation"})
+        if not test.Active:
+            errors.append({"Test": position, "TestID": test_id, "Error": "Test is archived"})
+        if not test.SupportsTestTaking:
+            errors.append({"Test": position, "TestID": test_id, "Error": "Test does not support test taking"})
+        if test.TestType != 0:
+            errors.append({"Test": position, "TestID": test_id, "Error": "Test is not a person test"})
+        known_norms = norm_ids_of_test(test)
+        norms = []
+        for norm_key in ['Norm1', 'Norm2', 'Norm3']:
+            norm_text = str(entry.get(norm_key, '') or '').strip()
+            try:
+                norm_id = norm_or_empty(norm_text)
+            except Exception:
+                errors.append({"Test": position, "TestID": test_id, "NormID": norm_text, "Error": "Not a valid id"})
+                norms.append(EMPTY_GUID)
+                continue
+            if norm_id != EMPTY_GUID and norm_id.lower() not in known_norms:
+                errors.append({"Test": position, "TestID": test_id, "NormID": norm_id, "Error": "Norm not found in this test"})
+            norms.append(norm_id)
+        checked_tests.append({"TestID": test_id, "TestName": test.Description if test.Description != "" else test.TestName, "Norms": norms})
+    if len(errors) > 0:
+        return bad_request("The session was not created. Check the test ids and norm ids below.", errors)
 
-        if external_api_token_from_user == external_api_token and external_api_token_from_user != "" and external_api_token_from_user != "undefined":
-            # check if the External Test user exists with Email = "external_user_itr365.com"
-            # if not add it
-            hashed_password = hashlib.sha512(
-                (str(uuid.uuid4()) + str(uuid.uuid4())).encode('utf-8')).hexdigest()
-            external_test_testrun_user = session.query(ITSRestAPIORMExtensions.ClientPerson).filter(
-                ITSRestAPIORMExtensions.ClientPerson.EMail == "external_user_itr365.com").first()
-            if external_test_testrun_user is None:
-                external_test_testrun_user = ITSRestAPIORMExtensions.ClientPerson()
+    if not has_credit:
+        return "Out of credits. A session can only be created while there is credit left.", 403
 
-                external_test_testrun_user.ID = uuid.uuid4()
-                external_test_testrun_user.CompanyID = company_id
-                external_test_testrun_user.IsOfficeUser = False
-                external_test_testrun_user.EMail = "external_user_itr365.com"
-                external_test_testrun_user.Password = hashed_password
-                external_test_testrun_user.Active = True
-                external_test_testrun_user.IsTestTakingUser = True
-                session.add(external_test_testrun_user)
+    limit_reached, max_open = ORMExtendedFunctions.open_sessions_limit_reached(company_id)
+    if limit_reached:
+        return "Maximum number of open sessions reached (" + str(max_open) + "). Finish or archive sessions first.", 429
 
-                with ITSRestAPIDB.session_scope("") as mastersession:
-                    master_test_testrun_user = mastersession.query(ITSRestAPIORMExtensions.SecurityUser).filter(
-                        ITSRestAPIORMExtensions.SecurityUser.Email == "external_user_itr365.com").filter(
-                        ITSRestAPIORMExtensions.SecurityUser.CompanyID == company_id).delete()
+    # create the candidate, its login, the session and its tests
+    person_id = str(uuid.uuid4())
+    session_id = str(uuid.uuid4())
+    login_name = "APIsession" + str(uuid.uuid4())
+    # same password form as create_or_update_testrun_user makes for a candidate without a password
+    password = ''.join(secrets.choice(string.ascii_letters + string.digits) for i in range(8))
+    description = ("API session created by " + str(api_user['UserName']) + " for " + candidate_name)[:200]
+    session_tests = []
+    with ITSRestAPIDB.session_scope(company_id) as qry_session:
+        person = ITSRestAPIORMExtensions.ClientPerson()
+        person.ID = uuid.UUID(person_id)
+        person.CompanyID = company_id
+        person.EMail = login_name
+        person.LastName = candidate_name
+        person.Password = ITSEncrypt.encrypt_string(password)
+        person.Active = True
+        person.ManagedByUserID = api_user['ID']
+        qry_session.add(person)
 
-            with ITSRestAPIDB.session_scope("") as mastersession:
-                master_test_testrun_user = mastersession.query(ITSRestAPIORMExtensions.SecurityUser).filter(
-                    ITSRestAPIORMExtensions.SecurityUser.Email == "external_user_itr365.com").filter(
-                    ITSRestAPIORMExtensions.SecurityUser.CompanyID == company_id).first()
-                if master_test_testrun_user is None:
-                    #create the login for this external user
-                    master_external_test_testrun_user = ITSRestAPIORMExtensions.SecurityUser()
+        new_session = ITSRestAPIORMExtensions.ClientSession()
+        new_session.ID = uuid.UUID(session_id)
+        new_session.Active = True
+        new_session.SessionType = 0
+        new_session.Status = 10
+        new_session.SessionState = "Ready"
+        new_session.Description = description
+        new_session.AllowedStartDateTime = datetime.now()
+        new_session.AllowedEndDateTime = datetime(2100, 1, 1)
+        new_session.PersonID = person_id
+        new_session.GroupID = EMPTY_GUID
+        new_session.GroupSessionID = EMPTY_GUID
+        new_session.ManagedByUserID = api_user['ID']
+        qry_session.add(new_session)
+        qry_session.flush()
 
-                    master_external_test_testrun_user.ID = external_test_testrun_user.ID
-                    master_external_test_testrun_user.CompanyID = company_id
-                    master_external_test_testrun_user.IsOfficeUser = False
-                    master_external_test_testrun_user.Email = "external_user_itr365.com"
-                    master_external_test_testrun_user.UserName = "external_user_itr365.com"
-                    master_external_test_testrun_user.Password = hashed_password
-                    master_external_test_testrun_user.Active = True
-                    master_external_test_testrun_user.IsTestTakingUser = True
-                    mastersession.add(master_external_test_testrun_user)
-            external_test_testrun_user.UserName = "external_user_itr365.com"
+        for sequence, checked in enumerate(checked_tests):
+            session_test = ITSRestAPIORMExtensions.ClientSessionTest()
+            session_test.ID = uuid.uuid4()
+            session_test.SessionID = uuid.UUID(session_id)
+            session_test.PersID = uuid.UUID(person_id)
+            session_test.TestID = uuid.UUID(checked["TestID"])
+            session_test.Sequence = sequence
+            session_test.Status = 10
+            session_test.HowTheTestIsTaken = 10
+            session_test.NormID1 = checked["Norms"][0]
+            session_test.NormID2 = checked["Norms"][1]
+            session_test.NormID3 = checked["Norms"][2]
+            session_test.Scores = "{}"
+            session_test.Results = "{}"
+            session_test.TestLanguage = ""
+            qry_session.add(session_test)
+            session_tests.append({"ID": str(session_test.ID), "TestID": checked["TestID"], "TestName": checked["TestName"],
+                                  "Status": 10, "NormID1": checked["Norms"][0], "NormID2": checked["Norms"][1],
+                                  "NormID3": checked["Norms"][2]})
 
-            # now check if the session exists
-            # if it does not exist create it
-            external_test_testrun_session = session.query(ITSRestAPIORMExtensions.ClientSession).filter(
-                ITSRestAPIORMExtensions.ClientSession.ID == reference_id).first()
-            if external_test_testrun_session is None:
-                external_test_testrun_session = ITSRestAPIORMExtensions.ClientSession()
-                external_test_testrun_session.ID = reference_id
-                external_test_testrun_session.Active = True
-                external_test_testrun_session.SessionType = 0
-                external_test_testrun_session.Status = 10
-                external_test_testrun_session.SessionState = "Ready"
-                external_test_testrun_session.AllowedStartDateTime = datetime.now()
-                external_test_testrun_session.AllowedEndDateTime = datetime(2100, 1, 1)
-                external_test_testrun_session.PersonID = external_test_testrun_user.ID
-                external_test_testrun_session.GroupID = group_reference_id
-                external_test_testrun_session.GroupSessionID = "{00000000-0000-0000-0000-000000000000}"
-                external_test_testrun_session.ManagedByUserID = external_manager.ID
-                session.add(external_test_testrun_session)
-            external_test_testrun_session.Description = session_description
+    # the login in the master database only after the customer database is saved, so a failure leaves no login behind
+    ITSRestAPILogin.create_or_update_testrun_user(uuid.UUID(person_id), company_id, login_name, password, True, False)
+    app_log.info('CreateSession: session %s created by client %s of company %s', session_id, api_user['ID'], company_id)
+    login_url = login_base_url() + "?AutoLogin&UserID=" + login_name + "&Password=" + password + \
+                "&SessionID=" + session_id + "&Lang=" + urllib.parse.quote(language)
+    answer = {"ID": session_id, "Description": description, "Status": 10,
+              "Candidate": {"ID": person_id, "Name": candidate_name},
+              "Login": {"URL": login_url, "UserName": login_name, "Password": password},
+              "SessionTests": session_tests}
+    return app.response_class(response=json.dumps(answer), status=200, mimetype='application/json')
 
-            # check if this test is in the session
-            # if it is not in the session then add it
-            # this way you can create a single session with multiple tests if you really want that
-            external_test_testrun_session_test = session.query(ITSRestAPIORMExtensions.ClientSessionTest).filter(
-                ITSRestAPIORMExtensions.ClientSessionTest.SessionID == reference_id).filter(
-                ITSRestAPIORMExtensions.ClientSessionTest.TestID == test_id).first()
-            if external_test_testrun_session_test is None:
-                external_test_testrun_session_test = ITSRestAPIORMExtensions.ClientSessionTest()
-                external_test_testrun_session_test.ID = uuid.uuid4()
-                external_test_testrun_session_test.TestID = test_id
-                external_test_testrun_session_test.Status = 10
-                external_test_testrun_session_test.HowTheTestIsTaken = 10
-                external_test_testrun_session_test.NormID1 = norm_id_1
-                external_test_testrun_session_test.NormID2 = norm_id_2
-                external_test_testrun_session_test.NormID3 = norm_id_3
-                external_test_testrun_session_test.Scores = "{}"
-                external_test_testrun_session_test.Results = "{}"
-                external_test_testrun_session_test.PersID = external_test_testrun_user.ID
-                external_test_testrun_session_test.SessionID = reference_id
-                external_test_testrun_session_test.TestLanguage = ""
-                session.add(external_test_testrun_session_test)
+# CHG-001 (§4.4b, decisions 24-35, 49, 60, 65, 66): return a session of the organisation with the answers and scores
+# of every finished test. Every finished test is billed first (as in the office), then scored and normed on the
+# server with score_test.js and the scores are saved, as the office does when a consultant opens the session.
+RETRIEVE_INTERVAL_SECONDS = 300
+CONTAINER_SESSION_TYPES = [100, 1000, 200, 1200]
 
-            # check if a login token exists for this user
-            # if there already is an active token for this ReferenceID then return that token
-            token = ITSRestAPILogin.create_session_token("external_user_itr365.com", company_id,
-                                                         ITSRestAPILogin.LoginTokenType.regular_session)
+def strip_internal_keys(value):
+    # the stored answers and scores hold every screen, component and scale twice: by name and as "__<id>"
+    if isinstance(value, dict):
+        return {k: strip_internal_keys(v) for k, v in value.items()
+                if not str(k).startswith("__") and k != "persistentProperties"}
+    if isinstance(value, list):
+        return [strip_internal_keys(v) for v in value]
+    return value
 
-            lang_string = ""
-            if language != "":
-                lang_string = "&Lang="+language
-            if external_test_testrun_session.Status < 30:
-                return "?TestTakingOnly=Y&Token=" + token + "&CompanyID=" + company_id + lang_string, 200
-            else:
-                return "?TestTakingOnly=Y&Token=" + token + "&CompanyID=" + company_id + lang_string, 204
-        else:
-            return "The external API token for this user_id does not exist or is not correct", 403
-
-# create a new test session with the test indicated and the norms requested
-@app.route('/GetURLForViewingResults')
-def get_url_for_viewing_results():
-    company_id = request.headers['CompanyID']
-    user_id = request.headers['UserID']
-    external_api_token = request.headers['ExternalAPIToken']
-    reference_id = request.headers['ReferenceID']
-    # the path is always Session but can be set to any supported path
+def json_or_empty(text):
     try:
-        jump_path = "Session"
-        jump_path = request.headers['Path']
-    except:
-        pass
+        value = json.loads(text) if text not in (None, "") else {}
+        return value if isinstance(value, dict) else {}
+    except Exception:
+        return {}
+
+def test_definition_json(test_id):
+    """The test definition as ScoreTest reads it: the customer database first, then the master database.
+    Returns the JSON text or None when the test no longer exists."""
+    test_as_json = ITSRestAPIORMExtensions.Test().return_single_object(request, ITR_minimum_access_levels.for_all, test_id)
+    if isinstance(test_as_json, tuple) and test_as_json[1] != 200:
+        test_as_json = ITSRestAPIORMExtensions.Test().return_single_object(request, ITR_minimum_access_levels.for_all,
+                                                                          test_id, master_database_query=True)
+    if isinstance(test_as_json, tuple):
+        return None
+    return test_as_json.data.decode()
+
+def score_stored_session_test(session_test, test_json_text):
+    """Scores and norms a stored session test with score_test.js. The temporary files are named after the
+    session test, so two calls at the same time cannot overwrite each other's files.
+    Returns (scores_text, warnings); raises an exception on a scoring error."""
+    basedir = os.path.join(os.sep, app.root_path, 'instance', 'NodeJS')
+    if not os.path.exists(basedir):
+        os.makedirs(basedir)
+    base_name = str(session_test["ID"])
     try:
-        language = ""
-        language = request.headers['Language']
-    except:
-        pass
+        with open(os.path.join(basedir, base_name + '.test'), 'w') as f:
+            f.write(test_json_text)
+        with open(os.path.join(basedir, base_name + '.in'), 'w') as f:
+            f.write(session_test["Results"] if session_test["Results"] not in (None, "") else "{}")
+        with open(os.path.join(basedir, base_name + '.sessiontest'), 'w') as f:
+            f.write(json.dumps({"PluginData": json_or_empty(session_test["PluginData"]),
+                                "Scores": json_or_empty(session_test["Scores"])}))
+        webfoldername = ITSRestAPISettings.get_setting('WEBFOLDER')
+        par_array = ['node', 'score_test.js', 'norm1=' + str(session_test["NormID1"] or ""),
+                     'norm2=' + str(session_test["NormID2"] or ""), 'norm3=' + str(session_test["NormID3"] or ""),
+                     'candidate=' + base_name, 'basedir=' + webfoldername, 'datadir=' + basedir]
+        proc = subprocess.run(par_array, cwd=os.path.join(os.sep, app.root_path, 'NodeJS'), stderr=subprocess.STDOUT,
+                              stdout=subprocess.PIPE, encoding='utf-8', timeout=60)
+        output = proc.stdout or ""
+        out_file = os.path.join(basedir, base_name + '.out')
+        if not os.path.exists(out_file):
+            app_log.error('RetrieveSession: scoring of session test %s failed: %s', base_name, output[-2000:])
+            raise Exception("Scoring failed")
+        with open(out_file, 'r') as f:
+            scores_text = f.read()
+        warnings = [line.strip()[len('WARNING: '):] for line in output.splitlines() if line.strip().startswith('WARNING: ')]
+        return scores_text, warnings
+    finally:
+        remove_temp_files(base_name, basedir)
+        if os.path.exists(os.path.join(basedir, base_name + '.sessiontest')):
+            os.remove(os.path.join(basedir, base_name + '.sessiontest'))
 
-    # check if the combination of company id, user id and external API token is correct. If not then return a forbidden
-    # the external API key is in the PluginData field
-    with ITSRestAPIDB.session_scope(company_id) as session:
-        external_manager = session.query(ITSRestAPIORMExtensions.SecurityUser).filter(
-            ITSRestAPIORMExtensions.SecurityUser.CompanyID == company_id).filter(
-            ITSRestAPIORMExtensions.SecurityUser.ID == user_id).first()
+def html_for_session(session_tests_out):
+    # decision 49: plain tables with only names from the test definitions and the values, escaped.
+    # Layout (owner 2026-12-13): one table per finished test. Header: the test name, then a row with empty cells
+    # above the scale names and the raw scores and the name of each applied norm. Then per scale: scale name,
+    # raw score, norm score 1, 2, 3. No fixed texts, so the raw score column has an empty header.
+    import html as html_lib
+    esc = lambda value: html_lib.escape(str(value))
+    tables = []
+    for st in session_tests_out:
+        if "Scores" not in st:
+            continue
+        definition = st.pop("_definition", None) or {}
+        norms_by_id = {str(n.get("id", "")).lower(): n for n in definition.get("norms", [])}
+        applied = []
+        for postfix, key in [("", "NormID1"), ("2", "NormID2"), ("3", "NormID3")]:
+            norm = norms_by_id.get(str(st.get(key, "")).lower())
+            if norm is not None:
+                applied.append((postfix, norm))
+        rows = ["<thead><tr><th colspan=\"" + str(2 + len(applied)) + "\">" + esc(st.get("TestName", "")) + "</th></tr>",
+                "<tr><th></th><th></th>" + "".join("<th>" + esc(norm.get("normDescription", "")) + "</th>" for postfix, norm in applied) + "</tr></thead><tbody>"]
+        for scale in definition.get("scales", []):
+            if not scale.get("showScale", True):
+                continue
+            score = st["Scores"].get(scale.get("scaleVarName", ""), {})
+            if not isinstance(score, dict):
+                continue
+            cells = [scale.get("scaleDescription", ""), score.get("Score", "")] + [score.get("NormScore" + postfix, "") for postfix, norm in applied]
+            rows.append("<tr>" + "".join("<td>" + esc(c) + "</td>" for c in cells) + "</tr>")
+        tables.append("<table>" + "".join(rows) + "</tbody></table>")
+    return "".join(tables)
 
-        external_api_token_from_user = ""
-        try:
-            if external_manager is not None and external_manager.IsOfficeUser:
-                external_api_token_from_user = json.loads(external_manager.PluginData)["ExternalAPIKey"]
-        except:
-            pass
+@app.route('/RetrieveSession/<session_id>', methods=['GET'])
+def retrieve_session(session_id):
+    api_user, refusal = authenticate_external_client()
+    if refusal is not None:
+        return refusal
+    company_id = api_user['CompanyID']
+    not_found = ("Session not found", 404)
+    try:
+        session_id = str(uuid.UUID(session_id))
+    except Exception:
+        return not_found
+    as_html = request.headers.get('Format', 'json').strip().lower() == 'html'
 
-        if external_api_token_from_user == external_api_token and external_api_token_from_user != "" and external_api_token_from_user != "undefined":
-            # create a new token and return that
-            token = ITSRestAPILogin.create_session_token( external_manager.Email , company_id,
-                                                         ITSRestAPILogin.LoginTokenType.regular_session)
+    # the session must exist in this organisation and not be a container (group record or public template);
+    # then the rate limit, per format: JSON and HTML may each be retrieved once every 5 minutes (RetrievedAt and
+    # RetrievedHtmlAt). The column is set in the same statement, so two calls at once cannot both pass
+    engine = ITSRestAPIDB.get_db_engine_connection_client(company_id, False)
+    with engine.begin() as conn:
+        found = conn.exec_driver_sql('select "SessionType" from "ClientSessions" where "ID" = %(id)s',
+                                     dict(id=session_id)).first()
+        if found is None or found[0] in CONTAINER_SESSION_TYPES:
+            return not_found
+        column = '"RetrievedHtmlAt"' if as_html else '"RetrievedAt"'
+        claimed = conn.exec_driver_sql(
+            'update "ClientSessions" set ' + column + ' = now() where "ID" = %(id)s and (' + column + ' is null or ' +
+            column + ' <= now() - interval \'' + str(RETRIEVE_INTERVAL_SECONDS) + ' seconds\') returning "ID"',
+            dict(id=session_id)).first()
+        if claimed is None:
+            seconds_left = conn.exec_driver_sql(
+                'select greatest(1, ceil(extract(epoch from (' + column + ' + interval \'' + str(RETRIEVE_INTERVAL_SECONDS) +
+                ' seconds\' - now())))) from "ClientSessions" where "ID" = %(id)s', dict(id=session_id)).first()[0]
+            seconds_left = int(seconds_left)
+            response = app.response_class(response=json.dumps(
+                {"Error": "This session can be retrieved once every 5 minutes as " + ("HTML" if as_html else "JSON") +
+                          ". Try again in " + str(seconds_left) + " seconds."}),
+                status=429, mimetype='application/json')
+            response.headers['Retry-After'] = str(seconds_left)
+            return response
 
-            lang_string = ""
-            if language != "":
-                lang_string = "&Lang="+language
-            return "?Token=" + token + "&CompanyID=" + company_id + "&SessionID=" + reference_id + "&Path=" + jump_path, 200
+    try:
+        with ITSRestAPIDB.session_scope(company_id) as qry_session:
+            session = qry_session.query(ITSRestAPIORMExtensions.ClientSession).filter(
+                ITSRestAPIORMExtensions.ClientSession.ID == session_id).first()
+            session_info = {"ID": session_id, "Description": session.Description, "Status": session.Status,
+                            "CallbackResult": session.CallbackResult, "PersonID": str(session.PersonID)}
+            person = qry_session.query(ITSRestAPIORMExtensions.ClientPerson).filter(
+                ITSRestAPIORMExtensions.ClientPerson.ID == session.PersonID).first()
+            person_info = None if person is None else {"ID": str(person.ID), "EMail": person.EMail,
+                                                       "LastName": person.LastName, "Password": person.Password}
+            session_test_rows = qry_session.query(ITSRestAPIORMExtensions.ClientSessionTest).filter(
+                ITSRestAPIORMExtensions.ClientSessionTest.SessionID == session_id).order_by(
+                ITSRestAPIORMExtensions.ClientSessionTest.Sequence).all()
+            session_tests = [{"ID": str(st.ID), "TestID": str(st.TestID), "Status": st.Status, "Billed": st.Billed,
+                              "NormID1": str(st.NormID1), "NormID2": str(st.NormID2), "NormID3": str(st.NormID3),
+                              "TestStart": st.TestStart, "TestEnd": st.TestEnd, "Results": st.Results,
+                              "Scores": st.Scores, "PluginData": st.PluginData} for st in session_test_rows]
+
+        session_tests_out = []
+        for st in session_tests:
+            out = {"ID": st["ID"], "TestID": st["TestID"], "Status": st["Status"], "NormID1": st["NormID1"],
+                   "NormID2": st["NormID2"], "NormID3": st["NormID3"]}
+            session_tests_out.append(out)
+            test_json_text = test_definition_json(st["TestID"])
+            definition = json_or_empty(test_json_text) if test_json_text is not None else {}
+            for list_field in ["scales", "norms"]:
+                if isinstance(definition.get(list_field), str):
+                    try:
+                        definition[list_field] = json.loads(definition[list_field])
+                    except Exception:
+                        definition[list_field] = []
+            out["TestName"] = definition.get("Description", "") or definition.get("TestName", "")
+            if test_json_text is None:
+                out["Error"] = "The test no longer exists"
+                continue
+            if st["Status"] < 30:
+                continue
+            # billing first, as in the office (decision 28)
+            if not st["Billed"]:
+                sessionTestPostTrigger(company_id, api_user['ID'], st["ID"], "en",
+                                       os.path.join(os.sep, app.root_path, 'instance', 'translations'))
+                with ITSRestAPIDB.session_scope(company_id) as qry_session:
+                    billed = qry_session.query(ITSRestAPIORMExtensions.ClientSessionTest.Billed).filter(
+                        ITSRestAPIORMExtensions.ClientSessionTest.ID == st["ID"]).first()[0]
+                if not billed:
+                    out["Error"] = "The session test is not invoiced yet. You are out of credits."
+                    continue
+            try:
+                scores_text, warnings = score_stored_session_test(st, test_json_text)
+            except Exception:
+                app_log.error('RetrieveSession: scoring error in session test %s: %s', st["ID"], traceback.format_exc())
+                out["Error"] = "The test could not be scored"
+                continue
+            with ITSRestAPIDB.session_scope(company_id) as qry_session:
+                qry_session.query(ITSRestAPIORMExtensions.ClientSessionTest).filter(
+                    ITSRestAPIORMExtensions.ClientSessionTest.ID == st["ID"]).update(
+                    {ITSRestAPIORMExtensions.ClientSessionTest.Scores: scores_text}, synchronize_session=False)
+            out["TestStart"] = st["TestStart"]
+            out["TestEnd"] = st["TestEnd"]
+            out["Results"] = strip_internal_keys(json_or_empty(st["Results"]))
+            out["Scores"] = strip_internal_keys(json_or_empty(scores_text))
+            if len(warnings) > 0:
+                out["Warnings"] = warnings
+            out["_definition"] = definition
+
+        if as_html:
+            return app.response_class(response=html_for_session(session_tests_out), status=200, mimetype='text/html')
+
+        for out in session_tests_out:
+            out.pop("_definition", None)
+        answer = {"ID": session_info["ID"], "Description": session_info["Description"], "Status": session_info["Status"],
+                  "CallbackResult": session_info["CallbackResult"]}
+        if person_info is not None and person_info["EMail"].startswith("APIsession"):
+            # a session of CreateSession: the external system made this candidate and login itself (decision 66)
+            password = ITSEncrypt.decrypt_string(person_info["Password"])
+            answer["Candidate"] = {"ID": person_info["ID"], "Name": person_info["LastName"]}
+            answer["Login"] = {"URL": login_base_url() + "?AutoLogin&UserID=" + person_info["EMail"] + "&Password=" +
+                                      password + "&SessionID=" + session_id,
+                               "UserName": person_info["EMail"], "Password": password}
         else:
-            return "The external API token for this user_id does not exist or is not correct", 403
+            # an office session: only the ID and the login code of the person, no name or password (decision 66)
+            answer["Candidate"] = {"ID": session_info["PersonID"],
+                                   "LoginCode": person_info["EMail"] if person_info is not None else ""}
+        answer["SessionTests"] = session_tests_out
+        app_log.info('RetrieveSession: session %s retrieved by client %s of company %s', session_id, api_user['ID'], company_id)
+        return app.response_class(response=json.dumps(answer, default=str), status=200, mimetype='application/json')
+    except Exception:
+        app_log.error('RetrieveSession: error for session %s: %s', session_id, traceback.format_exc())
+        return "An error occurred while processing your request", 500
 
 @app.route('/ScoreTest/<identity>')
 def score_test(identity):
-    company_id = uuid.UUID(request.headers['CompanyID'])
-    user_id = uuid.UUID(request.headers['UserID'])
-    external_api_token = request.headers['ExternalAPIToken']
+    api_user, refusal = authenticate_external_client()
+    if refusal is not None:
+        return refusal
+    company_id = uuid.UUID(api_user['CompanyID'])
+    user_id = uuid.UUID(api_user['ID'])
     identity = uuid.UUID(identity)
 
     basedir = os.path.join(os.sep, app.root_path, 'instance', 'NodeJS')
@@ -385,7 +615,7 @@ def score_test(identity):
 
     nodepath = ITSRestAPISettings.get_setting('NODEPATH')
 
-    if ITSExternalToken.check_external_token(company_id, user_id, external_api_token):
+    if True:  # authenticated above (CHG-001); the block is kept so the scoring code itself is unchanged
         try:
             reference_id = str(uuid.UUID(request.headers['ReferenceID']))
             norm1 = request.headers.get('Norm1', "")
@@ -483,9 +713,10 @@ def score_test(identity):
                 new_session_test.Results = data
                 new_session_test.Billed = False
                 new_session_test.Status = 30
-                new_session_test.NormID1 = norm1
-                new_session_test.NormID2 = norm2
-                new_session_test.NormID3 = norm3
+                # a norm that is not given is stored as the empty GUID (NormID columns are uuid)
+                new_session_test.NormID1 = norm1 if norm1 != "" else EMPTY_GUID
+                new_session_test.NormID2 = norm2 if norm2 != "" else EMPTY_GUID
+                new_session_test.NormID3 = norm3 if norm3 != "" else EMPTY_GUID
                 new_session_test.TestEnd = datetime.now()
                 qry_session.add(new_session_test)
 
@@ -519,9 +750,6 @@ def score_test(identity):
 
             return "An error occured while processing your request " + error_str, 500
             # return error to the caller
-
-    else:
-        return "The external API token for this user_id does not exist or is not correct", 403
 
 def remove_temp_files(reference_id, basedir):
     if os.path.exists(os.path.join(os.sep, basedir, str(reference_id)+'.out')):
@@ -581,7 +809,11 @@ def start_waitress():
 
     app_log.info("Starting waitress server on port %s with %s threads and queue size of %s and connection limit %s.",
                  itrport, itrthreads, itrqueue, connection_limit)
-    serve(app.wsgi_app, threads=itrthreads, listen="*:" + itrport, backlog=itrqueue, connection_limit=connection_limit)
+    # CHG-001: the login link of CreateSession and RetrieveSession uses the scheme and host the visitor used. Behind
+    # nginx these only arrive in X-Forwarded-Proto and X-Forwarded-Host, which waitress removes unless the proxy is
+    # trusted. Only these two headers are taken over; the address of the caller (X-Forwarded-For) is not.
+    serve(app.wsgi_app, threads=itrthreads, listen="*:" + itrport, backlog=itrqueue, connection_limit=connection_limit,
+          trusted_proxy='*', trusted_proxy_headers={'x-forwarded-proto', 'x-forwarded-host'}, clear_untrusted_proxy_headers=True)
 
 if __name__ == '__main__':
     start_waitress()
