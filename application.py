@@ -543,7 +543,8 @@ def retrieve_session(session_id):
             # billing first, as in the office (decision 28)
             if not st["Billed"]:
                 sessionTestPostTrigger(company_id, api_user['ID'], st["ID"], "en",
-                                       os.path.join(os.sep, app.root_path, 'instance', 'translations'))
+                                       os.path.join(os.sep, app.root_path, 'instance', 'translations'),
+                                       credit_usage_source="External API RetrieveSession")
                 with ITSRestAPIDB.session_scope(company_id) as qry_session:
                     billed = qry_session.query(ITSRestAPIORMExtensions.ClientSessionTest.Billed).filter(
                         ITSRestAPIORMExtensions.ClientSessionTest.ID == st["ID"]).first()[0]
@@ -723,6 +724,7 @@ def score_test(identity):
                 # only add a new candidate when not there yet
                 new_candidate = qry_session.query(ITSRestAPIORMExtensions.ClientPerson).filter(
                     ITSRestAPIORMExtensions.ClientPerson.ID == reference_id).first()
+                candidate_added = new_candidate is None
                 if new_candidate is None:
                     new_candidate = ITSRestAPIORMExtensions.ClientPerson()
                     new_candidate.ID = reference_id
@@ -731,7 +733,26 @@ def score_test(identity):
                     qry_session.add(new_candidate)
 
             # process the session and invoice
-            sessionTestPostTrigger(company_id, user_id, session_test_id, langcode, langdir)
+            sessionTestPostTrigger(company_id, user_id, session_test_id, langcode, langdir,
+                                   credit_usage_source="External API ScoreTest")
+
+            # CHG-001 (owner 2026-12-13): the scores are only returned when the test is paid for. Without credit the
+            # stored session is removed again, so it cannot be paid for later and nothing is charged twice.
+            with ITSRestAPIDB.session_scope(company_id) as qry_session:
+                billed = qry_session.query(ITSRestAPIORMExtensions.ClientSessionTest.Billed,
+                                           ITSRestAPIORMExtensions.ClientSessionTest.SessionID).filter(
+                    ITSRestAPIORMExtensions.ClientSessionTest.ID == session_test_id).first()
+                if billed is None or not billed[0]:
+                    qry_session.query(ITSRestAPIORMExtensions.ClientSessionTest).filter(
+                        ITSRestAPIORMExtensions.ClientSessionTest.ID == session_test_id).delete(synchronize_session=False)
+                    if billed is not None:
+                        qry_session.query(ITSRestAPIORMExtensions.ClientSession).filter(
+                            ITSRestAPIORMExtensions.ClientSession.ID == billed[1]).delete(synchronize_session=False)
+                    if candidate_added:
+                        qry_session.query(ITSRestAPIORMExtensions.ClientPerson).filter(
+                            ITSRestAPIORMExtensions.ClientPerson.ID == reference_id).delete(synchronize_session=False)
+                    app_log.info('ScoreTest: test %s of company %s not scored, out of credits', identity, company_id)
+                    return "Out of credits. A test can only be scored while there is credit left.", 403
 
             # return 200 with results
             response = app.response_class(
