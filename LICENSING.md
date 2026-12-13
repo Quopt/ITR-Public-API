@@ -47,3 +47,18 @@ Contributions are welcome. To keep dual licensing possible, every contributor si
 ## Trademarks
 
 This licence does not grant any rights to the names "ITR", "Quopt" or "TestDimensions", or to related logos, except as needed to describe the origin of the software.
+
+## Third-party components
+
+This repository contains no third-party source code. At installation, the Python packages in `requirements.txt` are installed from PyPI. They keep their own licences and are **not** covered by the dual licence above. All are permissive (MIT, BSD, Apache-2.0, ISC-like, ZPL 2.1), except:
+
+| Package | Licence | How it is used |
+|---|---|---|
+| psycopg2 | LGPL-3.0 with exceptions | used unmodified, as a separate library |
+| certifi | MPL-2.0 | used unmodified (a changed file would have to stay available under the MPL-2.0) |
+
+Both may be used this way in a commercial product. Their licence texts are installed with the packages. Do not modify them.
+
+The scoring script `NodeJS/score_test.js` uses Node packages installed by `NodeJS/npm_install.cmd` (`node_modules` is not in git): datejs, jquery-jsdom, JSZip and their dependencies. All are permissive (MIT, Apache-2.0, BSD, ISC, Unlicense, AFL/BSD). JSZip is dual licensed (MIT or GPL-3.0); ITR uses it under the **MIT** licence.
+
+At run time the scoring script also loads files of the ITR web client (`ITSScript/`, `ITSScript/Support/simple-statistics.js`, `js/datejs/`). Their licences are listed in `LICENSING.md` of the web client.
